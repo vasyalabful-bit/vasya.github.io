@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vasya - Cek Kecocokan Outfit</title>
+<style>
+:root{--bg:#f6f3ee;--card:#fff;--ink:#23201c;--mut:#6f675d;--line:#e3ddd3;--acc:#b4532a}
+@media(prefers-color-scheme:dark){:root{--bg:#171513;--card:#221f1c;--ink:#f1ece4;--mut:#a89f93;--line:#38332d;--acc:#e8875a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:24px 16px}h1{margin:0}p{color:var(--mut)}
+.item{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.item img{width:72px;height:72px;object-fit:cover;border-radius:10px}.item div{flex:1;min-width:0}
+input[type=file]{width:100%}input[type=color]{width:44px;height:44px;border:0;background:none;padding:0}
+button{width:100%;padding:12px;border-radius:10px;border:0;background:var(--acc);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+#out{text-align:center;margin-top:16px}#out h2{margin:0;font-size:30px}
+</style>
+</head>
+<body>
+<main>
+<h1>Vasya</h1>
+<p>Foto bajumu dari dekat, lalu cek warnanya cocok atau tidak. Kalau kotak warnanya salah baca, ketuk untuk membetulkan. Foto tidak dikirim ke mana pun.</p>
+<div id="list"></div>
+<button id="cek">Cek cocok atau nggak</button>
+<div id="out" role="status"></div>
+</main>
+<script>
+const N=["Atasan","Bawahan","Sepatu (boleh kosong)"],ada=[false,false,false],$=id=>document.getElementById(id);
+$("list").innerHTML=N.map((n,i)=>`<div class="item"><img id="img${i}" alt="" hidden><div><b>${n}</b><input type="file" accept="image/*" id="f${i}" aria-label="Foto ${n}"></div><input type="color" id="c${i}" aria-label="Warna ${n}" hidden></div>`).join("");
+
+// warna dominan dari bagian tengah foto
+function dominan(img){
+ const c=document.createElement("canvas");c.width=c.height=60;const x=c.getContext("2d");
+ x.drawImage(img,img.width*.25,img.height*.25,img.width*.5,img.height*.5,0,0,60,60);
+ const d=x.getImageData(0,0,60,60).data,b={};
+ for(let i=0;i<d.length;i+=4){const k=(d[i]>>5)+","+(d[i+1]>>5)+","+(d[i+2]>>5),e=b[k]||=[0,0,0,0];e[0]++;e[1]+=d[i];e[2]+=d[i+1];e[3]+=d[i+2]}
+ const e=Object.values(b).sort((a,b)=>b[0]-a[0])[0];
+ return "#"+[1,2,3].map(j=>Math.round(e[j]/e[0]).toString(16).padStart(2,"0")).join("")
+}
+N.forEach((n,i)=>$("f"+i).onchange=e=>{const f=e.target.files[0];if(!f)return;const img=$("img"+i);
+ img.onload=()=>{$("c"+i).value=dominan(img);$("c"+i).hidden=false;img.hidden=false;ada[i]=true;$("out").textContent=""};
+ img.onerror=()=>{ada[i]=false;img.hidden=true;$("c"+i).hidden=true;$("out").textContent="Foto tidak bisa dibuka. Coba format JPG atau PNG."};
+ img.src=URL.createObjectURL(f)});
+
+function hsl(hex){
+ const [r,g,b]=[1,3,5].map(i=>parseInt(hex.substr(i,2),16)/255),M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,l=(M+m)/2;
+ let h=0;if(d)h=M===r?((g-b)/d+6)%6:M===g?(b-r)/d+2:(r-g)/d+4;
+ return{h:h*60,s:d?d/(1-Math.abs(2*l-1)):0,l}
+}
+// hitam, putih, abu, navy/denim, krem/cokelat
+const netral=c=>c.s<.2||c.l<.18||c.l>.85||(c.h>=200&&c.h<=240&&c.l<.5)||(c.h>=20&&c.h<=50&&c.s<.55);
+const jarak=(a,b)=>{const d=Math.abs(a.h-b.h);return Math.min(d,360-d)};
+function nilai(warna){
+ const cerah=warna.map(hsl).filter(c=>!netral(c));
+ if(cerah.length<2)return[true,cerah.length?"Satu warna cerah dipadukan warna netral, pas.":"Semua warnanya netral, aman dipadukan."];
+ const jauh=cerah.flatMap((a,i)=>cerah.slice(i+1).map(b=>jarak(a,b)));
+ if(jauh.every(d=>d<=50))return[true,"Warnanya senada."];
+ if(cerah.length===2&&jauh[0]>=150)return[true,"Warnanya kontras tapi seimbang."];
+ return[false,"Warna cerahnya bertabrakan. Ganti salah satu dengan hitam, putih, krem, atau denim."]
+}
+$("cek").onclick=()=>{
+ if(!ada[0]||!ada[1]){$("out").textContent="Masukkan foto atasan dan bawahan dulu.";return}
+ const [ok,alasan]=nilai(N.map((n,i)=>ada[i]?$("c"+i).value:null).filter(Boolean));
+ $("out").innerHTML=`<h2>${ok?"✅ COCOK":"❌ KURANG COCOK"}</h2><p>${alasan}</p>`
+};
+</script>
+</body>
+</html>
